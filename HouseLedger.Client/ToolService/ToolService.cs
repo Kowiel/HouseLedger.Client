@@ -63,6 +63,34 @@ public sealed class ToolService : IToolService
     public Task<ServiceResponse<Tool?>> UpdateAsync(Guid id, ToolRequest request) =>
         SaveAsync(_httpClient.PutAsJsonAsync($"{ToolsEndpoint}/{id}", request), "Tool updated successfully.", "Tool update failed.");
 
+    public async Task<ServiceResponse<Tool?>> ReturnAsync(Guid id)
+    {
+        using var response = await _httpClient.PostAsync($"{ToolsEndpoint}/{id}/return", content: null);
+        if (!response.IsSuccessStatusCode)
+        {
+            return Failure<Tool?>(await ReadErrorMessageAsync(response, "Tool return failed."));
+        }
+
+        var dto = await response.Content.ReadFromJsonAsync<ToolDto>();
+        if (dto is null)
+        {
+            return Failure<Tool?>("Tool return failed.");
+        }
+
+        var result = await MapToolsAsync([dto]);
+        if (!result.Success)
+        {
+            return Failure<Tool?>(result.Message);
+        }
+
+        return new ServiceResponse<Tool?>
+        {
+            Data = result.Data.FirstOrDefault(),
+            Success = true,
+            Message = "Tool returned successfully."
+        };
+    }
+
     public async Task<ServiceResponse<bool>> DeleteAsync(Guid id)
     {
         using var response = await _httpClient.DeleteAsync($"{ToolsEndpoint}/{id}");

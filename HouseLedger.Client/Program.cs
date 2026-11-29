@@ -1,5 +1,6 @@
 using MudBlazor.Services;
 using HouseLedger.Client.Auth;
+using HouseLedger.Client.ContactService;
 using HouseLedger.Client.RoomService;
 using HouseLedger.Client.ToolService;
 using HouseLedger.Client.UserService;
@@ -12,6 +13,7 @@ using Microsoft.JSInterop;
 //Using statements to avoid issues with the same class names in different namespaces
 using ClientToolService = HouseLedger.Client.ToolService.ToolService;
 using ClientRoomService = HouseLedger.Client.RoomService.RoomService;
+using ClientContactService = HouseLedger.Client.ContactService.ContactService;
 using ClientUserService = HouseLedger.Client.UserService.UserService;
 
 namespace HouseLedger.Client
@@ -50,6 +52,7 @@ namespace HouseLedger.Client
             ConfigureAuthenticatedClient(builder, apiBaseUrl);
 
             builder.Services.AddScoped<IUserService, ClientUserService>();
+            builder.Services.AddScoped<IContactService, ClientContactService>();
             builder.Services.AddScoped<IRoomService, ClientRoomService>();
             builder.Services.AddScoped<IToolService, ClientToolService>();
             builder.Services.AddScoped<DisplaySettingsState>();

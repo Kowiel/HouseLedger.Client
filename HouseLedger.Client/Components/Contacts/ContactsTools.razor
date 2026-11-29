@@ -1,4 +1,7 @@
 ﻿@using HouseLedger.Shared.Models
+@using HouseLedger.Client.ToolService
+@inject IToolService ToolService
+@inject ISnackbar Snackbar
 
 <div class="contact-tools">
     <div class="tools-heading">
@@ -10,30 +13,30 @@
     </div>
 
     <div class="tools-list">
-        @foreach (var tool in tools)
+        @if (isLoading)
         {
-            <div class="tool-row @GetStatusClass(tool.ReturnDate)">
-                <div class="tool-icon"><MudIcon Icon="@Icons.Material.Filled.Build" /></div>
-                <div class="tool-copy">
-                    <MudText Typo="Typo.subtitle1">@tool.Name</MudText>
-                    <MudText Typo="Typo.body2">@tool.Description</MudText>
-                    <MudText Typo="Typo.caption">Expected return: @tool.ReturnDate.ToString("MMM d, yyyy")</MudText>
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (!BorrowedTools.Any())
+        {
+            <MudText Typo="Typo.body2">No tools are currently lent to this contact.</MudText>
+        }
+        else
+        {
+            @foreach (var tool in BorrowedTools)
+            {
+                <div class="tool-row">
+                    <div class="tool-icon"><MudIcon Icon="@Icons.Material.Filled.Build" /></div>
+                    <div class="tool-copy">
+                        <MudText Typo="Typo.subtitle1">@tool.Name</MudText>
+                        <MudText Typo="Typo.body2">@(tool.Description ?? "No description")</MudText>
+                        <MudText Typo="Typo.caption">Lent since: @(tool.LentAt?.ToLocalTime().ToString("MMM d, yyyy") ?? "Date not recorded")</MudText>
+                    </div>
+                    <div class="tool-status">
+                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">Lent</MudChip>
+                    </div>
                 </div>
-                <div class="tool-status">
-                    @if (tool.ReturnDate < DateTime.Today)
-                    {
-                        <MudChip T="string" Color="Color.Error" Size="Size.Small">Expired</MudChip>
-                    }
-                    else if (tool.ReturnDate <= DateTime.Today.AddDays(7))
-                    {
-                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">Almost due</MudChip>
-                    }
-                    else
-                    {
-                        <MudChip T="string" Color="Color.Success" Size="Size.Small">On track</MudChip>
-                    }
-                </div>
-            </div>
+            }
         }
     </div>
 
@@ -49,17 +52,24 @@
     [Parameter]
     public EventCallback OnBack { get; set; }
 
-    private readonly List<ContactTool> tools =
-    [
-        new("Cordless drill", "18V compact drill", DateTime.Today.AddDays(3)),
-        new("Ladder", "6 ft. step ladder", DateTime.Today.AddDays(-2)),
-        new("Pressure washer", "Electric pressure washer", DateTime.Today.AddDays(14))
-    ];
+    private List<Tool> tools = [];
+    private bool isLoading = true;
+
+    private IEnumerable<Tool> BorrowedTools => tools.Where(tool => tool.LentToContactId == Contact.Id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var response = await ToolService.GetAllAsync();
+        isLoading = false;
+        if (!response.Success)
+        {
+            Snackbar.Add(response.Message ?? "Contact tools could not be loaded.", Severity.Error);
+            return;
+        }
+
+        tools = response.Data?.ToList() ?? [];
+    }
 
     private Task Back() => OnBack.InvokeAsync();
 
-    private static string GetStatusClass(DateTime returnDate) =>
-        returnDate < DateTime.Today ? "tool-expired" : returnDate <= DateTime.Today.AddDays(7) ? "tool-almost-due" : "tool-on-track";
-
-    private sealed record ContactTool(string Name, string Description, DateTime ReturnDate);
 }

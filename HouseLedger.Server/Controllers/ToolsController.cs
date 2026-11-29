@@ -67,6 +67,16 @@ namespace HouseLedger.Server.Controllers
             return Ok(result.Tool);
         }
 
+        [HttpPost("{id:guid}/return")]
+        public async Task<ActionResult<ToolDto>> Return(Guid id)
+        {
+            var userId = GetCurrentUserId();
+            if (userId is null) return Unauthorized();
+
+            var tool = await _toolService.ReturnAsync(userId.Value, id);
+            return tool is null ? NotFound() : Ok(tool);
+        }
+
         [HttpDelete("{id:guid}")]
         [HttpDelete("deletetool/{id:guid}", Name = "DeleteTool")]
         public async Task<IActionResult> Delete(Guid id)

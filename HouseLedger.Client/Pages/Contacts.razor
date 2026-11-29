@@ -1,6 +1,11 @@
 ﻿@page "/contacts"
 @attribute [Authorize]
+@using HouseLedger.Client.ContactService
+@using HouseLedger.Client.Components.Tools
+@using HouseLedger.Shared.DTO.Contact
 @using HouseLedger.Shared.Models
+@inject IContactService ContactService
+@inject ISnackbar Snackbar
 
 <PageTitle>Contacts</PageTitle>
 
@@ -24,7 +29,7 @@
         {
             <div class="contact-panel">
                 <div class="panel-toolbar">
-                    <MudText Typo="Typo.subtitle1">@(isCreating ? "New contact" : isEditing ? "Edit contact" : showTools ? "Tools owned" : "Contact workspace")</MudText>
+                    <MudText Typo="Typo.subtitle1">@(isCreating ? "New contact" : isEditing ? "Edit contact" : isLendingTools ? "Lend tools" : showTools ? "Tools owned" : "Contact workspace")</MudText>
                     <div class="panel-actions">
                         <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Size="Size.Small" OnClick="RefreshContacts" AriaLabel="Refresh contacts" />
                         <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Inherit" Size="Size.Small" OnClick="ClosePanel" AriaLabel="Close contact panel" />
@@ -43,12 +48,18 @@
                 {
                     <EditContact Contact="selectedContact" OnSaved="UpdateContact" OnCancel="ClosePanel" />
                 }
+                else if (isLendingTools && selectedContact is not null)
+                {
+                    <BulkLendTools PreselectedContactId="selectedContact.Id" OnCompleted="CompleteLending" OnCancel="CancelLending" />
+                }
                 else if (selectedContact is not null)
                 {
                     <ContactDetails Contact="selectedContact"
                                     OnEdit="OpenEdit"
                                     OnClose="ClosePanel"
-                                    OnTools="ShowTools" />
+                                    OnTools="ShowTools"
+                                    OnLendTools="OpenLendTools"
+                                    OnDelete="DeleteContact" />
                 }
             </div>
         }
@@ -56,12 +67,18 @@
 </div>
 
 @code {
-    private List<Contact> contacts = CreateContacts();
+    private List<Contact> contacts = [];
     private Contact? selectedContact;
     private bool showEditor;
     private bool isCreating;
     private bool isEditing;
     private bool showTools;
+    private bool isLendingTools;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshContacts();
+    }
 
     private void OpenContact(Contact contact)
     {
@@ -69,6 +86,7 @@
         isCreating = false;
         isEditing = false;
         showTools = false;
+        isLendingTools = false;
         showEditor = true;
     }
 
@@ -78,6 +96,7 @@
         isCreating = true;
         isEditing = false;
         showTools = false;
+        isLendingTools = false;
         showEditor = true;
     }
 
@@ -88,6 +107,7 @@
             isCreating = false;
             isEditing = true;
             showTools = false;
+            isLendingTools = false;
             showEditor = true;
         }
     }
@@ -98,40 +118,97 @@
         isCreating = false;
         isEditing = false;
         showTools = false;
+        isLendingTools = false;
     }
 
-    private void RefreshContacts()
+    private async Task RefreshContacts()
     {
-        contacts = CreateContacts();
+        var response = await ContactService.GetAllAsync();
+        if (!response.Success)
+        {
+            Snackbar.Add(response.Message ?? "Contacts could not be loaded.", Severity.Error);
+            return;
+        }
+
+        contacts = response.Data?.ToList() ?? [];
         selectedContact = null;
         showEditor = false;
         isCreating = false;
         isEditing = false;
         showTools = false;
+        isLendingTools = false;
     }
 
-    private void CreateContact(Contact contact)
+    private async Task CreateContact(Contact contact)
     {
-        contacts.Insert(0, contact);
-        selectedContact = contact;
+        var response = await ContactService.CreateAsync(ToRequest(contact));
+        if (!response.Success || response.Data is null)
+        {
+            Snackbar.Add(response.Message ?? "Contact creation failed.", Severity.Error);
+            return;
+        }
+
+        contacts.Insert(0, response.Data);
+        selectedContact = response.Data;
         isCreating = false;
         isEditing = false;
         showTools = false;
+        isLendingTools = false;
         showEditor = true;
+        Snackbar.Add(response.Message ?? "Contact created successfully.", Severity.Success);
     }
 
-    private void UpdateContact(Contact updatedContact)
+    private async Task UpdateContact(Contact updatedContact)
     {
-        var index = contacts.FindIndex(contact => contact.Id == updatedContact.Id);
+        var response = await ContactService.UpdateAsync(updatedContact.Id, ToRequest(updatedContact));
+        if (!response.Success || response.Data is null)
+        {
+            Snackbar.Add(response.Message ?? "Contact update failed.", Severity.Error);
+            return;
+        }
+
+        var savedContact = response.Data;
+        var index = contacts.FindIndex(contact => contact.Id == savedContact.Id);
         if (index >= 0)
         {
-            contacts[index] = updatedContact;
-            selectedContact = updatedContact;
+            contacts[index] = savedContact;
+            selectedContact = savedContact;
         }
 
         isEditing = false;
+        showTools = false;
+        isLendingTools = false;
         showEditor = true;
+        Snackbar.Add(response.Message ?? "Contact updated successfully.", Severity.Success);
     }
+
+    private async Task DeleteContact()
+    {
+        if (selectedContact is null)
+        {
+            return;
+        }
+
+        var response = await ContactService.DeleteAsync(selectedContact.Id);
+        if (!response.Success)
+        {
+            Snackbar.Add(response.Message ?? "Contact deletion failed.", Severity.Error);
+            return;
+        }
+
+        contacts.RemoveAll(contact => contact.Id == selectedContact.Id);
+        selectedContact = null;
+        ClosePanel();
+        Snackbar.Add(response.Message ?? "Contact deleted successfully.", Severity.Success);
+    }
+
+    private static ContactRequest ToRequest(Contact contact) => new()
+    {
+        DisplayName = contact.DisplayName,
+        Email = contact.Email,
+        PhoneNumber = contact.PhoneNumber,
+        Notes = contact.Notes
+    };
 
     private void ShowTools()
     {
@@ -140,6 +217,7 @@
             isCreating = false;
             isEditing = false;
             showTools = true;
+            isLendingTools = false;
             showEditor = true;
         }
     }
@@ -148,19 +226,35 @@
     {
         showTools = false;
         isEditing = false;
+        isLendingTools = false;
         showEditor = true;
     }
 
-    private static List<Contact> CreateContacts() =>
-    [
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Alex Johnson", Email = "alex.johnson@example.com", PhoneNumber = "+1 (555) 014-2281", Notes = "Household contact" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Morgan Lee", Email = "morgan.lee@example.com", PhoneNumber = "+1 (555) 018-9432", Notes = "Emergency contact" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Taylor Smith", Email = "taylor.smith@example.com", PhoneNumber = "+1 (555) 012-7810", Notes = "Neighbor" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Jordan Williams", Email = "jordan.williams@example.com", PhoneNumber = "+1 (555) 016-4390", Notes = "Family contact" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Casey Brown", Email = "casey.brown@example.com", PhoneNumber = "+1 (555) 019-6274", Notes = "Household contact" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Riley Davis", Email = "riley.davis@example.com", PhoneNumber = "+1 (555) 013-8051", Notes = "Friend" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Jamie Wilson", Email = "jamie.wilson@example.com", PhoneNumber = "+1 (555) 017-2916", Notes = "Emergency contact" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Avery Martinez", Email = "avery.martinez@example.com", PhoneNumber = "+1 (555) 011-5648", Notes = "Neighbor" },
-        new() { Id = Guid.CreateVersion7(), DisplayName = "Drew Thompson", Email = "drew.thompson@example.com", PhoneNumber = "+1 (555) 015-3729", Notes = "Family contact" }
-    ];
+    private void OpenLendTools()
+    {
+        if (selectedContact is null)
+        {
+            return;
+        }
+
+        isCreating = false;
+        isEditing = false;
+        showTools = false;
+        isLendingTools = true;
+        showEditor = true;
+    }
+
+    private void CompleteLending()
+    {
+        isLendingTools = false;
+        showTools = true;
+    }
+
+    private void CancelLending()
+    {
+        isLendingTools = false;
+        showTools = false;
+        showEditor = true;
+    }
+
 }

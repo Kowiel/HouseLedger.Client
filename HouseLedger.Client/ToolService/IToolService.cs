@@ -10,5 +10,6 @@ public interface IToolService
     Task<ServiceResponse<Tool?>> GetByIdAsync(Guid id);
     Task<ServiceResponse<Tool?>> CreateAsync(ToolRequest request);
     Task<ServiceResponse<Tool?>> UpdateAsync(Guid id, ToolRequest request);
+    Task<ServiceResponse<Tool?>> ReturnAsync(Guid id);
     Task<ServiceResponse<bool>> DeleteAsync(Guid id);
 }

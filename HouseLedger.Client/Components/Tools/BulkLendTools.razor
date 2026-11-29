@@ -1,0 +1,182 @@
+@using HouseLedger.Client.ContactService
+@using HouseLedger.Client.ToolService
+@using HouseLedger.Shared.DTO.Tool
+@using HouseLedger.Shared.Models
+@inject IContactService ContactService
+@inject IToolService ToolService
+@inject ISnackbar Snackbar
+
+<div class="tool-editor">
+    <div class="tool-editor-heading">
+        <MudText Typo="Typo.h5">Lend tools</MudText>
+        <MudText Typo="Typo.body2">Choose available tools to lend to this contact.</MudText>
+    </div>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (loadError is not null)
+    {
+        <MudText Color="Color.Error">@loadError</MudText>
+    }
+    else
+    {
+        <div class="tool-editor-form">
+            @if (contacts.Count == 0)
+            {
+                <MudText>No contacts are available.</MudText>
+            }
+            else
+            {
+                <MudSelect T="Guid?" Label="Lend to contact" @bind-Value="selectedContactId" Required="true">
+                    @foreach (var contact in contacts)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)contact.Id)">@contact.DisplayName</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            <MudTextField T="string" Label="Search available tools" @bind-Value="searchText" Immediate="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+
+            @if (!AvailableTools.Any())
+            {
+                <MudText Typo="Typo.body2">No available tools match your search.</MudText>
+            }
+            else
+            {
+                <div class="tool-editor-form">
+                    @foreach (var item in AvailableTools)
+                    {
+                        <MudCheckBox T="bool" @bind-Value="item.Selected" Label="@item.Tool.Name" />
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="tool-editor-actions">
+        <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="Cancel" Disabled="isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Outbound"
+                   OnClick="LendSelected" Disabled="isLoading || isSaving || loadError is not null || !CanLend">
+            @(isSaving ? "Lending..." : "Lend selected")
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid? PreselectedContactId { get; set; }
+
+    [Parameter]
+    public EventCallback OnCompleted { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private List<Contact> contacts = [];
+    private string searchText = string.Empty;
+    private Guid? selectedContactId;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? loadError;
+
+    private IEnumerable<ToolSelection> AvailableTools => selections
+        .Where(item => item.Tool.LentToContactId is null
+            && (string.IsNullOrWhiteSpace(searchText)
+                || item.Tool.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                || (item.Tool.Description?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false)))
+        .OrderBy(item => item.Tool.Name);
+
+    private List<ToolSelection> selections = [];
+    private bool CanLend => selectedContactId.HasValue && selections.Any(item => item.Selected);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var contactsResponse = await ContactService.GetAllAsync();
+            if (!contactsResponse.Success)
+            {
+                loadError = contactsResponse.Message ?? "Contacts could not be loaded.";
+                return;
+            }
+
+            var toolsResponse = await ToolService.GetAllAsync();
+            if (!toolsResponse.Success)
+            {
+                loadError = toolsResponse.Message ?? "Tools could not be loaded.";
+                return;
+            }
+
+            contacts = contactsResponse.Data?.ToList() ?? [];
+            selections = toolsResponse.Data?.Where(tool => tool.LentToContactId is null)
+                .Select(tool => new ToolSelection(tool)).ToList() ?? [];
+            selectedContactId = contacts.Any(contact => contact.Id == PreselectedContactId)
+                ? PreselectedContactId
+                : null;
+        }
+        catch
+        {
+            loadError = "Lending options could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LendSelected()
+    {
+        if (!CanLend || selectedContactId is not Guid contactId)
+        {
+            return;
+        }
+
+        isSaving = true;
+        var failed = false;
+        foreach (var item in selections.Where(item => item.Selected).ToList())
+        {
+            var response = await ToolService.UpdateAsync(item.Tool.Id, ToRequest(item.Tool, contactId));
+            if (!response.Success)
+            {
+                failed = true;
+                Snackbar.Add(response.Message ?? $"{item.Tool.Name} could not be lent.", Severity.Error);
+                continue;
+            }
+
+            item.Tool.LentToContactId = contactId;
+            item.Tool.LentAt = DateTime.UtcNow;
+            item.Selected = false;
+        }
+
+        isSaving = false;
+        if (!failed)
+        {
+            Snackbar.Add("Selected tools lent successfully.", Severity.Success);
+            await OnCompleted.InvokeAsync();
+        }
+    }
+
+    private Task Cancel() => OnCancel.InvokeAsync();
+
+    private static ToolRequest ToRequest(Tool tool, Guid contactId) => new()
+    {
+        Name = tool.Name,
+        Description = tool.Description,
+        Brand = tool.Brand,
+        Model = tool.Model,
+        SerialNumber = tool.SerialNumber,
+        Notes = tool.Notes,
+        RoomId = tool.RoomId,
+        LentToContactId = contactId,
+        LentAt = DateTime.UtcNow
+    };
+
+    private sealed class ToolSelection(Tool tool)
+    {
+        public Tool Tool { get; } = tool;
+        public bool Selected { get; set; }
+    }
+}

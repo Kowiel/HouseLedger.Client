@@ -64,6 +64,21 @@ namespace HouseLedger.Server.ToolServices
             return new ToolWriteResult(ToolWriteStatus.Success, ToolDto.FromEntity(tool));
         }
 
+        public async Task<ToolDto?> ReturnAsync(Guid userId, Guid id)
+        {
+            var tool = await _db.Tools
+                .SingleOrDefaultAsync(tool => tool.Id == id && tool.ApplicationUserId == userId);
+            if (tool is null)
+            {
+                return null;
+            }
+
+            tool.LentToContactId = null;
+            tool.LentAt = null;
+            await _db.SaveChangesAsync();
+            return ToolDto.FromEntity(tool);
+        }
+
         public async Task<bool> DeleteAsync(Guid userId, Guid id)
         {
             var tool = await _db.Tools

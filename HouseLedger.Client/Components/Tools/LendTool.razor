@@ -1,0 +1,122 @@
+@using HouseLedger.Client.ContactService
+@using HouseLedger.Client.ToolService
+@using HouseLedger.Shared.DTO.Tool
+@using HouseLedger.Shared.Models
+@inject IContactService ContactService
+@inject IToolService ToolService
+@inject ISnackbar Snackbar
+
+<div class="tool-editor">
+    <div class="tool-editor-heading">
+        <MudText Typo="Typo.h5">Lend tool</MudText>
+        <MudText Typo="Typo.body2">Choose a contact to lend @Tool.Name to.</MudText>
+    </div>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (loadError is not null)
+    {
+        <MudText Color="Color.Error">@loadError</MudText>
+    }
+    else if (contacts.Count == 0)
+    {
+        <MudText>No contacts are available. Add a contact before lending this tool.</MudText>
+    }
+    else
+    {
+        <div class="tool-editor-form">
+            <MudSelect T="Guid?" Label="Lend to contact" @bind-Value="selectedContactId" Required="true">
+                @foreach (var contact in contacts)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)contact.Id)">@contact.DisplayName</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    }
+
+    <div class="tool-editor-actions">
+        <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="Cancel" Disabled="isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Outbound"
+                   OnClick="SubmitLending" Disabled="isLoading || isSaving || loadError is not null || !selectedContactId.HasValue || contacts.Count == 0">
+            @(isSaving ? "Lending..." : "Lend out")
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Tool Tool { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<Tool> OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private List<Contact> contacts = [];
+    private Guid? selectedContactId;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var response = await ContactService.GetAllAsync();
+            if (!response.Success)
+            {
+                loadError = response.Message ?? "Contacts could not be loaded.";
+                return;
+            }
+
+            contacts = response.Data?.ToList() ?? [];
+        }
+        catch
+        {
+            loadError = "Contacts could not be loaded. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SubmitLending()
+    {
+        if (isSaving || selectedContactId is not Guid contactId)
+        {
+            return;
+        }
+
+        isSaving = true;
+        var response = await ToolService.UpdateAsync(Tool.Id, ToRequest(Tool, contactId));
+        isSaving = false;
+
+        if (!response.Success || response.Data is null)
+        {
+            Snackbar.Add(response.Message ?? "The tool could not be lent.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"{Tool.Name} lent to {contacts.First(contact => contact.Id == contactId).DisplayName}.", Severity.Success);
+        await OnSaved.InvokeAsync(response.Data);
+    }
+
+    private Task Cancel() => OnCancel.InvokeAsync();
+
+    private static ToolRequest ToRequest(Tool tool, Guid contactId) => new()
+    {
+        Name = tool.Name,
+        Description = tool.Description,
+        Brand = tool.Brand,
+        Model = tool.Model,
+        SerialNumber = tool.SerialNumber,
+        Notes = tool.Notes,
+        RoomId = tool.RoomId,
+        LentToContactId = contactId,
+        LentAt = DateTime.UtcNow
+    };
+}

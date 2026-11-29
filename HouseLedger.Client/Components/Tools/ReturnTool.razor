@@ -1,0 +1,99 @@
+@using HouseLedger.Client.ToolService
+@using HouseLedger.Shared.Models
+@inject IToolService ToolService
+@inject IJSRuntime JSRuntime
+@inject ISnackbar Snackbar
+
+<div class="tool-editor">
+    <div class="tool-editor-heading">
+        <MudText Typo="Typo.h5">Return tool</MudText>
+        <MudText Typo="Typo.body2">Confirm the return of @Tool.Name.</MudText>
+    </div>
+
+    @if (isLoading)
+    {
+        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (loadError is not null)
+    {
+        <MudText Color="Color.Error">@loadError</MudText>
+    }
+    else
+    {
+        <div class="tool-editor-form">
+            <MudAlert Severity="Severity.Info">
+                Enter this confirmation code to return the tool: <strong>@confirmationCode</strong>
+            </MudAlert>
+            <MudTextField T="string" Label="Confirmation code" @bind-Value="enteredCode" Immediate="true"
+                          InputType="InputType.Number" MaxLength="3" />
+            @if (!string.IsNullOrEmpty(enteredCode) && enteredCode != confirmationCode)
+            {
+                <MudText Color="Color.Error" Typo="Typo.caption">The code does not match.</MudText>
+            }
+        </div>
+    }
+
+    <div class="tool-editor-actions">
+        <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="Cancel" Disabled="isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AssignmentReturned"
+                   OnClick="SubmitReturn" Disabled="isLoading || isSaving || loadError is not null || enteredCode != confirmationCode || string.IsNullOrEmpty(confirmationCode)">
+            @(isSaving ? "Returning..." : "Confirm return")
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Tool Tool { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<Tool> OnReturned { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private string confirmationCode = string.Empty;
+    private string enteredCode = string.Empty;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            confirmationCode = await JSRuntime.InvokeAsync<string>("houseLedger.generateReturnCode");
+        }
+        catch (JSException)
+        {
+            loadError = "A return confirmation code could not be generated. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SubmitReturn()
+    {
+        if (isSaving || enteredCode != confirmationCode || string.IsNullOrEmpty(confirmationCode))
+        {
+            return;
+        }
+
+        isSaving = true;
+        var response = await ToolService.ReturnAsync(Tool.Id);
+        isSaving = false;
+
+        if (!response.Success || response.Data is null)
+        {
+            Snackbar.Add(response.Message ?? "The tool could not be returned.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"{Tool.Name} returned successfully.", Severity.Success);
+        await OnReturned.InvokeAsync(response.Data);
+    }
+
+    private Task Cancel() => OnCancel.InvokeAsync();
+}

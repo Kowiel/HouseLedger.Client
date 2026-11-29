@@ -2,10 +2,12 @@
 @attribute [Authorize]
 @using HouseLedger.Client.RoomService
 @using HouseLedger.Client.ToolService
+@using HouseLedger.Client.Components.Tools
 @using HouseLedger.Shared.DTO.Tool
 @using HouseLedger.Shared.Models
 @inject IRoomService RoomService
 @inject IToolService ToolService
+@inject ISnackbar Snackbar
 
 <PageTitle>Tools</PageTitle>
 
@@ -29,7 +31,7 @@
         {
             <div class="tool-panel">
                 <div class="tool-panel-toolbar">
-                    <MudText Typo="Typo.subtitle1">@(isAdding ? "New tool" : isEditing ? "Edit tool" : "Tool details")</MudText>
+                    <MudText Typo="Typo.subtitle1">@(isAdding ? "New tool" : isEditing ? "Edit tool" : isLending ? "Lend tool" : isReturning ? "Return tool" : "Tool details")</MudText>
                     <div>
                         <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Inherit" Size="Size.Small" OnClick="RefreshTools" AriaLabel="Refresh tools" />
                         <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Inherit" Size="Size.Small" OnClick="ClosePanel" AriaLabel="Close tool panel" />
@@ -44,9 +46,18 @@
                 {
                     <EditTool Tool="selectedTool" Rooms="rooms" OnSaved="UpdateTool" OnCancel="ClosePanel" />
                 }
+                else if (isLending && selectedTool is not null)
+                {
+                    <LendTool Tool="selectedTool" OnSaved="CompleteLending" OnCancel="ClosePanel" />
+                }
+                else if (isReturning && selectedTool is not null)
+                {
+                    <ReturnTool Tool="selectedTool" OnReturned="CompleteReturn" OnCancel="ClosePanel" />
+                }
                 else if (selectedTool is not null)
                 {
-                    <ToolDetail Tool="selectedTool" OnEdit="OpenEdit" OnClose="ClosePanel" />
+                    <ToolDetail Tool="selectedTool" OnEdit="OpenEdit" OnClose="ClosePanel" OnDelete="DeleteTool"
+                                OnLend="OpenLend" OnReturn="OpenReturn" />
                 }
             </div>
         }
@@ -60,6 +71,8 @@
     private bool showPanel;
     private bool isAdding;
     private bool isEditing;
+    private bool isLending;
+    private bool isReturning;
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,6 +94,8 @@
         showPanel = true;
         isAdding = false;
         isEditing = false;
+        isLending = false;
+        isReturning = false;
     }
 
     private void OpenAdd()
@@ -89,6 +104,8 @@
         showPanel = true;
         isAdding = true;
         isEditing = false;
+        isLending = false;
+        isReturning = false;
     }
 
     private void OpenEdit()
@@ -97,7 +114,31 @@
         {
             isEditing = true;
             isAdding = false;
+            isLending = false;
+            isReturning = false;
             showPanel = true;
+        }
+    }
+
+    private void OpenLend()
+    {
+        if (selectedTool is not null && selectedTool.LentToContactId is null)
+        {
+            isAdding = false;
+            isEditing = false;
+            isLending = true;
+            isReturning = false;
+        }
+    }
+
+    private void OpenReturn()
+    {
+        if (selectedTool is not null && selectedTool.LentToContactId is not null)
+        {
+            isAdding = false;
+            isEditing = false;
+            isLending = false;
+            isReturning = true;
         }
     }
 
@@ -106,6 +147,8 @@
         showPanel = false;
         isAdding = false;
         isEditing = false;
+        isLending = false;
+        isReturning = false;
     }
 
     private async Task RefreshTools()
@@ -120,6 +163,29 @@
         ClosePanel();
     }
 
+    private void CompleteLending(Tool updatedTool)
+    {
+        ApplyToolUpdate(updatedTool);
+        isLending = false;
+    }
+
+    private void CompleteReturn(Tool updatedTool)
+    {
+        ApplyToolUpdate(updatedTool);
+        isReturning = false;
+    }
+
+    private void ApplyToolUpdate(Tool savedTool)
+    {
+        var index = tools.FindIndex(tool => tool.Id == savedTool.Id);
+        if (index >= 0)
+        {
+            tools[index] = savedTool;
+        }
+
+        selectedTool = savedTool;
+    }
+
     private async Task AddTool(Tool tool)
     {
         var response = await ToolService.CreateAsync(ToRequest(tool));
@@ -132,6 +198,27 @@
         selectedTool = response.Data;
         isAdding = false;
         showPanel = true;
+    }
+
+    private async Task DeleteTool()
+    {
+        if (selectedTool is null)
+        {
+            return;
+        }
+
+        var toolName = selectedTool.Name;
+        var response = await ToolService.DeleteAsync(selectedTool.Id);
+        if (!response.Success)
+        {
+            Snackbar.Add(response.Message ?? "Tool deletion failed.", Severity.Error);
+            return;
+        }
+
+        tools.RemoveAll(tool => tool.Id == selectedTool.Id);
+        selectedTool = null;
+        ClosePanel();
+        Snackbar.Add($"{toolName} deleted successfully.", Severity.Success);
     }
 
     private async Task UpdateTool(Tool updatedTool)
