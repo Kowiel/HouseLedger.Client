@@ -82,6 +82,16 @@ public static class JwtReader
                 {
                     claims.Add(new Claim(MapClaimType(property.Name), property.Value.GetString() ?? string.Empty));
                 }
+                else if (property.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var value in property.Value.EnumerateArray())
+                    {
+                        if (value.ValueKind == JsonValueKind.String)
+                        {
+                            claims.Add(new Claim(MapClaimType(property.Name), value.GetString() ?? string.Empty));
+                        }
+                    }
+                }
             }
 
             return claims.Any(claim => claim.Type == ClaimTypes.NameIdentifier);
@@ -113,6 +123,7 @@ public static class JwtReader
     {
         "sub" => ClaimTypes.NameIdentifier,
         "unique_name" => ClaimTypes.Name,
+        "role" => ClaimTypes.Role,
         _ => claimType
     };
 }

@@ -14,7 +14,7 @@ namespace HouseLedger.Server.Token_Sesion_Service
         {
             _options = options.Value;
         }
-        public string CreateAccessToken(AppUser user, UserSession session)
+        public string CreateAccessToken(AppUser user, UserSession session, IEnumerable<string> roles)
         {
             var claims = new List<Claim>
             {
@@ -22,6 +22,8 @@ namespace HouseLedger.Server.Token_Sesion_Service
                 new( "sid", session.Id.ToString()),
                 new( JwtRegisteredClaimNames.UniqueName, user.UserName ?? string.Empty)
             };
+
+            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
 
