@@ -1,2 +1,140 @@
 @page "/adminpanel"
 @attribute [Authorize(Roles = "Admin")]
+@using HouseLedger.Client.AdminService
+@using HouseLedger.Shared.DTO.User
+@inject IAdminSessionService AdminSessionService
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<PageTitle>Admin Panel</PageTitle>
+
+<div class="admin-page">
+    <div class="admin-heading">
+        <div class="admin-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" /></div>
+        <div>
+            <MudText Typo="Typo.h3" Class="admin-title">Admin Panel</MudText>
+            <MudText Typo="Typo.body1" Class="admin-subtitle">Review active sessions and end one when a user needs to sign in again.</MudText>
+        </div>
+    </div>
+
+    <MudPaper Class="admin-panel" Elevation="4">
+        <div class="admin-toolbar">
+            <MudTextField @bind-Value="search"
+                          Placeholder="Search by user, email, or session ID"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="300"
+                          OnDebounceIntervalElapsed="SearchSessions"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+            <MudButton Variant="Variant.Outlined"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       Disabled="isLoading"
+                       OnClick="LoadSessions">
+                Refresh
+            </MudButton>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="admin-state">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+            </div>
+        }
+        else if (sessions.Count == 0)
+        {
+            <div class="admin-state">
+                <MudText Typo="Typo.body1">No active sessions match this search.</MudText>
+            </div>
+        }
+        else
+        {
+            <MudTable Items="sessions" Hover="true" Breakpoint="Breakpoint.Sm" Dense="true">
+                <HeaderContent>
+                    <MudTh>User</MudTh>
+                    <MudTh>Email</MudTh>
+                    <MudTh>Session</MudTh>
+                    <MudTh>Last activity</MudTh>
+                    <MudTh>Expires</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="User">@(context.DisplayName ?? context.UserName ?? "Unknown user")</MudTd>
+                    <MudTd DataLabel="Email">@(context.Email ?? "—")</MudTd>
+                    <MudTd DataLabel="Session"><span class="session-id">@context.SessionId</span></MudTd>
+                    <MudTd DataLabel="Last activity">@context.LastActivityAtUtc.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd DataLabel="Expires">@context.ExpiresAtUtc.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd>
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Error"
+                                   Size="Size.Small"
+                                   Disabled="endingSessionId == context.SessionId"
+                                   OnClick="() => EndSession(context)">
+                            End session
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudPaper>
+</div>
+
+@code {
+    private readonly List<ActiveSessionDto> sessions = [];
+    private string search = string.Empty;
+    private bool isLoading = true;
+    private Guid? endingSessionId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSessions();
+    }
+
+    private Task SearchSessions(string value)
+    {
+        search = value;
+        return LoadSessions();
+    }
+
+    private async Task LoadSessions()
+    {
+        isLoading = true;
+        var result = await AdminSessionService.GetActiveSessionsAsync(search);
+        sessions.Clear();
+        if (result.Success && result.Data is not null)
+        {
+            sessions.AddRange(result.Data);
+        }
+        else
+        {
+            Snackbar.Add(result.Message ?? "Active sessions could not be loaded.", Severity.Error);
+        }
+
+        isLoading = false;
+    }
+
+    private async Task EndSession(ActiveSessionDto session)
+    {
+        var userLabel = session.DisplayName ?? session.UserName ?? session.Email ?? "this user";
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            $"End the active session for {userLabel}? They will need to sign in again.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        endingSessionId = session.SessionId;
+        var result = await AdminSessionService.EndSessionAsync(session.SessionId);
+        endingSessionId = null;
+        Snackbar.Add(
+            result.Message ?? (result.Success ? "Session ended." : "The session could not be ended."),
+            result.Success ? Severity.Success : Severity.Error);
+
+        if (result.Success)
+        {
+            await LoadSessions();
+        }
+    }
+}

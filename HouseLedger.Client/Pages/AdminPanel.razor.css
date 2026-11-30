@@ -1,0 +1,62 @@
+.admin-page {
+    min-height: calc(100vh - 64px);
+    padding: 2.5rem 1.25rem 4rem;
+}
+
+.admin-heading {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    max-width: 1240px;
+    margin: 0 auto 1.5rem;
+}
+
+.admin-icon {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 1rem;
+    background: rgba(93, 135, 255, 0.16);
+}
+
+.admin-title,
+.admin-subtitle {
+    margin: 0;
+}
+
+.admin-panel {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+.admin-toolbar {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.admin-toolbar .mud-input-control {
+    flex: 1;
+}
+
+.admin-state {
+    display: grid;
+    min-height: 12rem;
+    place-items: center;
+}
+
+.session-id {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+}
+
+@media (max-width: 700px) {
+    .admin-heading,
+    .admin-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

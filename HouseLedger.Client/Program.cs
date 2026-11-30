@@ -1,4 +1,5 @@
 using MudBlazor.Services;
+using HouseLedger.Client.AdminService;
 using HouseLedger.Client.Auth;
 using HouseLedger.Client.ContactService;
 using HouseLedger.Client.RoomService;
@@ -51,6 +52,7 @@ namespace HouseLedger.Client
             // App domain clients use this pipeline so normal API calls always go through token handling.
             ConfigureAuthenticatedClient(builder, apiBaseUrl);
 
+            builder.Services.AddScoped<IAdminSessionService, AdminSessionService>();
             builder.Services.AddScoped<IUserService, ClientUserService>();
             builder.Services.AddScoped<IContactService, ClientContactService>();
             builder.Services.AddScoped<IRoomService, ClientRoomService>();
