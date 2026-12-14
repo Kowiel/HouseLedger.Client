@@ -48,7 +48,8 @@ namespace HouseLedger.Server.AuthServices
                 };
             }
 
-            var token = _tokenService.CreateAccessToken(appUser, sessionResponse.Data);
+            var roles = await _userManager.GetRolesAsync(appUser);
+            var token = _tokenService.CreateAccessToken(appUser, sessionResponse.Data, roles);
             return new ServiceResponse<TokenResponse>
             {
                 Data = new TokenResponse
@@ -89,11 +90,13 @@ namespace HouseLedger.Server.AuthServices
                 };
             }
 
+            var roles = await _userManager.GetRolesAsync(user);
+
             return new ServiceResponse<TokenResponse>
             {
                 Data = new TokenResponse
                 {
-                    AccessToken = _tokenService.CreateAccessToken(user, sessionResponse.Data),
+                    AccessToken = _tokenService.CreateAccessToken(user, sessionResponse.Data, roles),
                     RefreshToken = sessionResponse.Data.RefreshToken,
                     SessionId = sessionResponse.Data.Id
                 },

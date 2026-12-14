@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using HouseLedger.Server.RoomServices;
+using HouseLedger.Server.ContactServices;
 
 namespace HouseLedger.Server
 {
@@ -128,8 +130,10 @@ namespace HouseLedger.Server
 
             //Register services
 
+            builder.Services.AddScoped<IRoomService, RoomService>();
             builder.Services.AddScoped<IToolService, ToolService>();
             builder.Services.AddScoped<IUserCRUDService, UserCRUDService>();
+            builder.Services.AddScoped<IContactService, ContactService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<ITokenService, TokenService>();
             builder.Services.AddScoped<ISessionService, SessionService>();

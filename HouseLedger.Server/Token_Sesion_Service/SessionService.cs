@@ -51,17 +51,62 @@ namespace HouseLedger.Server.Token_Sesion_Service
             };
         }
 
+        public async Task<ServiceResponse<List<UserSession>>> GetActiveSessions()
+        {
+            var now = DateTime.UtcNow;
+            var sessions = await ActiveSessions(now)
+                .AsNoTracking()
+                .OrderByDescending(session => session.LastActivityAtUtc)
+                .Select(session => new UserSession
+                {
+                    Id = session.Id,
+                    UserId = session.UserId,
+                    CreatedAtUtc = session.CreatedAtUtc,
+                    LastActivityAtUtc = session.LastActivityAtUtc,
+                    ExpiresAtUtc = session.ExpiresAtUtc
+                })
+                .ToListAsync();
+
+            return new ServiceResponse<List<UserSession>>
+            {
+                Data = sessions,
+                Success = true,
+                Message = "Active sessions loaded."
+            };
+        }
+
+        public async Task<ServiceResponse<bool>> RevokeSession(Guid sessionId)
+        {
+            if (sessionId == Guid.Empty)
+            {
+                return Failure("A valid session ID is required.");
+            }
+
+            var updated = await _sessionDb.UserSessions
+                .Where(session => session.Id == sessionId && !session.IsRevoked)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(session => session.IsRevoked, true));
+
+            if (updated != 1)
+            {
+                return Failure("The session could not be found or has already ended.");
+            }
+
+            return new ServiceResponse<bool>
+            {
+                Data = true,
+                Success = true,
+                Message = "Session ended successfully."
+            };
+        }
+
         public async Task<bool> ValidateAccessTokenSession(Guid sessionId)
         {
             var now = DateTime.UtcNow;
             var inactivityCutoff = now.Subtract(_inactivityTimeout);
 
-            var updated = await _sessionDb.UserSessions
-                .Where(session =>
-                    session.Id == sessionId &&
-                    !session.IsRevoked &&
-                    session.ExpiresAtUtc > now &&
-                    session.LastActivityAtUtc > inactivityCutoff)
+            var updated = await ActiveSessions(now)
+                .Where(session => session.Id == sessionId)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(session => session.LastActivityAtUtc, now));
 
@@ -217,6 +262,15 @@ namespace HouseLedger.Server.Token_Sesion_Service
                 Success = true,
                 Message = "Session is valid."
             };
+        }
+
+        private IQueryable<UserSession> ActiveSessions(DateTime now)
+        {
+            var inactivityCutoff = now.Subtract(_inactivityTimeout);
+            return _sessionDb.UserSessions.Where(session =>
+                !session.IsRevoked &&
+                session.ExpiresAtUtc > now &&
+                session.LastActivityAtUtc > inactivityCutoff);
         }
 
         private string HashToken(string token)

@@ -9,5 +9,6 @@
         public const string Contacts = Base + "/contacts";
         public const string UserCRUD = Base + "/user/crud";
         public const string Autorization = Base + "/auth";
+        public const string Admin = Base + "/admin";
     }
 }

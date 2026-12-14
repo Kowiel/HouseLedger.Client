@@ -33,9 +33,11 @@
 
     <div class="details-actions">
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Handyman" OnClick="ShowTools">Tools owned</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CallMade" OnClick="LendTools">Lend tools</MudButton>
         <div class="details-primary-actions">
             <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Close" OnClick="Close">Close</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" OnClick="Edit">Edit contact</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="Delete">Delete contact</MudButton>
         </div>
     </div>
 </div>
@@ -53,11 +55,21 @@
     [Parameter]
     public EventCallback OnTools { get; set; }
 
+    [Parameter]
+    public EventCallback OnLendTools { get; set; }
+
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
     private Task Edit() => OnEdit.InvokeAsync();
 
     private Task Close() => OnClose.InvokeAsync();
 
     private Task ShowTools() => OnTools.InvokeAsync();
+
+    private Task LendTools() => OnLendTools.InvokeAsync();
+
+    private Task Delete() => OnDelete.InvokeAsync();
 
     private static string GetInitials(string name)
     {

@@ -17,6 +17,11 @@
                 <MudButton Href="/tools">Tools</MudButton>
                 <MudButton Href="/rooms">Rooms</MudButton>
                 <MudButton Href="/contacts">Contacts</MudButton>
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <MudButton Href="/adminpanel">Admin Panel</MudButton>
+                    </Authorized>
+                </AuthorizeView>
 
             </MudStack>
 
@@ -81,6 +86,11 @@
                 <MudMenuItem Href="/tools">Tools</MudMenuItem>
                 <MudMenuItem Href="/rooms">Rooms</MudMenuItem>
                 <MudMenuItem Href="/contacts">Contacts</MudMenuItem>
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <MudMenuItem Href="/adminpanel">Admin Panel</MudMenuItem>
+                    </Authorized>
+                </AuthorizeView>
 
                 <MudDivider />
 

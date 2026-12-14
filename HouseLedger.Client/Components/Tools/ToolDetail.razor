@@ -32,6 +32,15 @@
 
     <div class="tool-detail-actions">
         <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Close" OnClick="Close">Close</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="Delete">Delete tool</MudButton>
+        @if (Tool.LentToContactId is null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Outbound" OnClick="Lend">Lend out</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.AssignmentReturned" OnClick="Return">Returned</MudButton>
+        }
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" OnClick="Edit">Edit tool</MudButton>
     </div>
 </div>
@@ -46,8 +55,23 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback OnLend { get; set; }
+
+    [Parameter]
+    public EventCallback OnReturn { get; set; }
+
     private Task Edit() => OnEdit.InvokeAsync();
 
     private Task Close() => OnClose.InvokeAsync();
+
+    private Task Delete() => OnDelete.InvokeAsync();
+
+    private Task Lend() => OnLend.InvokeAsync();
+
+    private Task Return() => OnReturn.InvokeAsync();
 
 }

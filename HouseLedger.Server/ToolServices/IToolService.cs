@@ -19,6 +19,7 @@ namespace HouseLedger.Server.ToolServices
         Task<ToolDto?> GetByIdAsync(Guid userId, Guid id);
         Task<ToolWriteResult> CreateAsync(Guid userId, ToolRequest request);
         Task<ToolWriteResult> UpdateAsync(Guid userId, Guid id, ToolRequest request);
+        Task<ToolDto?> ReturnAsync(Guid userId, Guid id);
         Task<bool> DeleteAsync(Guid userId, Guid id);
     }
 }
