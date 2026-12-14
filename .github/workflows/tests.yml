@@ -1,0 +1,58 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: houseledger
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: houseledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U houseledger"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The real .env.development is git-ignored, so CI generates one that points at the service container.
+      # The JWT key is random per run.
+      - name: Create .env.development
+        run: |
+          cat > HouseLedger.Server/.env.development <<EOF
+          POSTGRES__HOST=localhost
+          POSTGRES__PORT=5432
+          POSTGRES__DB=houseledger
+          POSTGRES__USER=houseledger
+          POSTGRES__PASSWORD=ci-only-password
+          POSTGRES_SESSION__HOST=localhost
+          POSTGRES_SESSION__PORT=5432
+          POSTGRES_SESSION__DB=houseledger_session
+          POSTGRES_SESSION__USER=houseledger
+          POSTGRES_SESSION__PASSWORD=ci-only-password
+          JWT__SIGNINGKEY=$(openssl rand -hex 32)
+          Session__AbsoluteLifetimeHours=12
+          Session__InactivityTimeoutMinutes=30
+          EOF
+
+      - name: Create session database
+        run: PGPASSWORD=ci-only-password psql -h localhost -U houseledger -d houseledger -c "CREATE DATABASE houseledger_session"
+
+      - name: Test
+        run: dotnet test HouseLedger.Tests/HouseLedger.Tests.csproj
